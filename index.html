@@ -111,12 +111,21 @@ function dot(x, y, radius, color) {
 
 function petalPoint(petal, u, v, opened, spin) {
   const angle = petal.angle + spin;
-  const side = u * petal.width * Math.sin(Math.PI * v) ** .8;
-  const reach = petal.length * v * mix(.17, 1, opened);
-  const lift = petal.length * (
-    v * mix(1.02, petal.lift, opened) +
-    .16 * u * u * Math.sin(Math.PI * v)
-  );
+  const size = mix(1, 1.25, opened);
+
+  // Broad lower petals that taper toward a pointed tip.
+  const profile = Math.sin(Math.PI * v) ** .96 * (1.24 - .40 * v);
+  const side = u * petal.width * profile * size;
+
+  // The base stays cupped while the tip bends outward.
+  const reach = petal.length * size *
+    (v * mix(.17, .74, opened) + .26 * opened * v * v);
+
+  const cupping = .29 * u * u * Math.sin(Math.PI * v);
+  const tipCurl = .22 * opened * v ** 5;
+  const lift = petal.length * size *
+    (v * mix(1.02, petal.lift, opened) + cupping - tipCurl);
+
   return [
     center.x + reach * Math.cos(angle) - side * Math.sin(angle),
     center.y + .43 * reach * Math.sin(angle) - lift
