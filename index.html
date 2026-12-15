@@ -253,11 +253,8 @@ function drawLetters(time, spin) {
     const y = mix(mix(originY, middleY, gather), piece.y, settle);
     const white = Math.round(170 + 85 * piece.light);
     const alpha = ease(5, 5.8, time) * mix(.43, .17 + .83 * piece.light, settle);
-
-    ctx.fillStyle = \`rgba(\${Math.round(mix(255, white, settle))},
-      \${Math.round(mix(148, white, settle))},
-      \${Math.round(mix(198, white, settle))},\${alpha})\`;
-    ctx.fillText(piece.letter, x, y);
+    ctx.fillStyle = `rgba(${Math.round(mix(255, white, settle))}, ${Math.round(mix(148, white, settle))}, ${Math.round(mix(198, white, settle))}, ${alpha})`;
+   ctx.filltext(piece.letter, x, y);
   }
 }
 
@@ -271,7 +268,7 @@ function draw(time) {
   const spin = Math.min(time, 5) * .12;
 
   if (opacity > 0) {
-    const halo = ctx.createRadialGradient(300, 350, 8, 300, 350, 230);
+    halo.addColorStop(0, "rgba(99,27,60," + (opacity * .3) + ")");
     halo.addColorStop(0, \`rgba(99,27,60,\${opacity * .3})\`);
     halo.addColorStop(1, "transparent");
     ctx.fillStyle = halo;
@@ -293,7 +290,7 @@ function draw(time) {
   if (caption > 0) {
     ctx.font = "16px monospace";
     ctx.textAlign = "center";
-    ctx.fillStyle = \`rgba(255,220,236,\${caption})\`;
+    ctx.fillStyle = "rgba(255,220,236," + caption + ")";
     ctx.fillText("I  L O V E  Y O U", 300, 703);
   }
 }
