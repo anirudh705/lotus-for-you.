@@ -335,5 +335,113 @@ photo.onerror = () => {
 };
 photo.src = "./WhatsApp Image 2026-12-15 at 7.42.16 PM.jpeg";
 </script>
+ <style>
+  #love-heart {
+    bottom: 8%;
+    width: 70px;
+    height: 58px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #ff9fcb;
+  }
+  #love-heart span {
+    position: absolute;
+    font: bold 8px monospace;
+    text-shadow: 0 0 8px #ff65ad;
+    animation: gather-heart 850ms cubic-bezier(.22,.8,.3,1) both;
+    animation-delay: var(--delay);
+  }
+  @keyframes gather-heart {
+    from {
+      opacity: 0;
+      transform: translate(var(--dx), var(--dy)) scale(.5);
+    }
+    to {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1);
+    }
+  }
+  #replay { bottom: 1%; }
+  #love-note {
+    position: absolute;
+    inset-inline: 9%;
+    bottom: 21%;
+    padding: 16px 18px;
+    border: 1px solid #a8587d;
+    border-radius: 14px;
+    background: #170b15;
+    color: #ffe3ee;
+    text-align: center;
+    font: italic 18px/1.45 Georgia, serif;
+    box-shadow: 0 0 24px #ff65ad35;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #love-heart span {
+      animation: none;
+      transform: translate(-50%, -50%);
+    }
+  }
+</style>
+
+<button id="love-heart" type="button" hidden
+  aria-label="Open the hidden love note"
+  aria-controls="love-note" aria-expanded="false"></button>
+
+<div id="love-note" role="status" hidden>
+  I made a whole flower just to tell you I love you again.
+</div>
+
+<script>
+(() => {
+  const artwork = document.querySelector("main");
+  const heart = document.querySelector("#love-heart");
+  const note = document.querySelector("#love-note");
+  const replayButton = document.querySelector("#replay");
+  const letters = "ILOVEYOU";
+
+  artwork.append(heart, note);
+
+  for (let i = 0; i < 32; i++) {
+    const t = i / 32 * Math.PI * 2;
+    const x = 16 * Math.sin(t) ** 3;
+    const y = 13 * Math.cos(t) - 5 * Math.cos(2 * t)
+            - 2 * Math.cos(3 * t) - Math.cos(4 * t);
+    const letter = document.createElement("span");
+
+    letter.textContent = letters[i % letters.length];
+    letter.setAttribute("aria-hidden", "true");
+    letter.style.left = (35 + 1.65 * x) + "px";
+    letter.style.top = (24 - 1.45 * y) + "px";
+    letter.style.setProperty("--dx", (Math.sin(i * 2) * 48) + "px");
+    letter.style.setProperty("--dy", (-30 - (i % 7) * 5) + "px");
+    letter.style.setProperty("--delay", (i * 14) + "ms");
+    heart.append(letter);
+  }
+
+  heart.addEventListener("click", () => {
+    note.hidden = !note.hidden;
+    heart.setAttribute("aria-expanded", String(!note.hidden));
+    heart.setAttribute("aria-label", note.hidden
+      ? "Open the hidden love note"
+      : "Close the hidden love note");
+  });
+
+  function syncHeart() {
+    heart.hidden = replayButton.hidden;
+    if (heart.hidden) {
+      note.hidden = true;
+      heart.setAttribute("aria-expanded", "false");
+      heart.setAttribute("aria-label", "Open the hidden love note");
+    }
+  }
+
+  new MutationObserver(syncHeart).observe(replayButton, {
+    attributes: true,
+    attributeFilter: ["hidden"]
+  });
+  syncHeart();
+})();
+</script>
 </body>
 </html>
