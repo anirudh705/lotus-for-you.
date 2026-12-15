@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A Lotus for You</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100svh;
+    display: grid;
+    place-items: center;
+    background: #030304;
+    color: #ffeaf1;
+  }
+  main {
+    position: relative;
+    width: min(100vw, 73svh, 760px);
+    aspect-ratio: 600 / 820;
+  }
+  canvas { display: block; width: 100%; height: 100%; }
+  button, #status {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: 4%;
+    text-align: center;
+    font: 12px monospace;
+  }
+  button {
+    min-height: 44px;
+    padding: 0 16px;
+    border: 1px solid #785467;
+    border-radius: 4px;
+    background: #100b10;
+    color: inherit;
+    cursor: pointer;
+  }
+  #status { width: 90%; }
+</style>
+</head>
+<body>
+<main>
+  <canvas id="scene" width="1200" height="1640" role="img"
+    aria-label="A pink wireframe lotus turns into a portrait made from the letters I LOVE YOU."></canvas>
+  <p id="status" role="status">Loading the portrait…</p>
+  <button id="replay" hidden>Replay bloom</button>
+</main>
+
+<script>
+const canvas = document.querySelector("#scene");
+const ctx = canvas.getContext("2d");
+const status = document.querySelector("#status");
+const replay = document.querySelector("#replay");
+const photo = new Image();
+
+const letters = "ILOVEYOU";
+const center = { x: 300, y: 450 };
+const columns = 92;
+const rows = 80;
+const tau = Math.PI * 2;
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const rings = [
+  { count: 8, length: 211, width: 43, lift: .31, phase: .24 },
+  { count: 7, length: 165, width: 34, lift: .63, phase: .57 },
+  { count: 6, length: 113, width: 24, lift: .95, phase: .16 }
+];
+
+const petals = rings.flatMap(ring =>
+  Array.from({ length: ring.count }, (_, i) => ({
+    ...ring,
+    angle: i * tau / ring.count + ring.phase
+  }))
+);
+
+let pieces = [];
+let started;
+let frame;
+
+function mix(a, b, t) {
+  return a + (b - a) * t;
+}
+
+function ease(from, to, value) {
+  const t = Math.max(0, Math.min(1, (value - from) / (to - from)));
+  return t * t * (3 - 2 * t);
+}
+
+function noise(n) {
+  const value = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return value - Math.floor(value);
+}
+
+function line(points, color, width = 1) {
+  ctx.beginPath();
+  ctx.moveTo(...points[0]);
+  for (const point of points.slice(1)) ctx.lineTo(...point);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.stroke();
+}
+
+function dot(x, y, radius, color) {
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, tau);
+  ctx.fillStyle = color;
+  ctx.fill();
+}
+
+function petalPoint(petal, u, v, opened, spin) {
+  const angle = petal.angle + spin;
+  const side = u * petal.width * Math.sin(Math.PI * v) ** .8;
+  const reach = petal.length * v * mix(.17, 1, opened);
+  const lift = petal.length * (
+    v * mix(1.02, petal.lift, opened) +
+    .16 * u * u * Math.sin(Math.PI * v)
+  );
+  return [
+    center.x + reach * Math.cos(angle) - side * Math.sin(angle),
+    center.y + .43 * reach * Math.sin(angle) - lift
+  ];
+}
+
+function drawPetal(petal, opened, spin, opacity, glow) {
+  const point = (u, v) => petalPoint(petal, u, v, opened, spin);
+  const curve = u => Array.from({ length: 21 }, (_, i) => point(u, i / 20));
+  const left = curve(-1);
+  const right = curve(1);
+
+  ctx.beginPath();
+  ctx.moveTo(...left[0]);
+  for (const p of left) ctx.lineTo(...p);
+  for (const p of right.slice().reverse()) ctx.lineTo(...p);
+  ctx.closePath();
+
+  const shade = ctx.createLinearGradient(300, 235, 300, 450);
+  shade.addColorStop(0, `rgba(255,220,235,${opacity * glow * .68})`);
+  shade.addColorStop(.67, `rgba(248,139,187,${opacity * glow * .42})`);
+  shade.addColorStop(1, `rgba(130,24,73,${opacity * glow * .47})`);
+  ctx.fillStyle = shade;
+  ctx.fill();
+
+  const wire = `rgba(255,200,225,${opacity * .32})`;
+  for (let i = -3; i <= 3; i++) line(curve(i / 3), wire, .65);
+
+  for (let row = 1; row < 12; row++) {
+    const v = row / 12;
+    line(Array.from({ length: 9 }, (_, i) => point(i / 4 - 1, v)), wire, .6);
+    for (let col = -3; col < 3; col++) {
+      const u = col / 3;
+      line([point(u, v), point(u + 1 / 3, (row + 1) / 12)], wire, .45);
+      const [x, y] = point(u, v);
+      dot(x, y, .65, `rgba(255,227,238,${opacity * .67})`);
+    }
+  }
+
+  line(left, `rgba(255,220,235,${opacity * .76})`);
+  line(right, `rgba(255,220,235,${opacity * .76})`);
+}
+
+function drawStem(time, opacity) {
+  const length = 218 * ease(0, 1.6, time);
+  for (let i = -2; i <= 2; i++) {
+    const points = Array.from({ length: 24 }, (_, j) => {
+      const p = j / 23;
+      return [300 + 13 * Math.sin(p * 2.4) + i * 2, 450 + p * length];
+    });
+    line(points, `rgba(103,224,155,${opacity * (i === 0 ? .65 : .28)})`);
+  }
+
+  for (const [side, base, width] of [[-1, .52, 99], [1, .73, 88]]) {
+    const growth = ease(.8, 2.3, time);
+    const leaf = (u, v) => [
+      311 + side * width * v * growth,
+      450 + base * length - 28 * v * growth +
+        16 * u * Math.sin(Math.PI * v) * growth
+    ];
+    for (let i = -2; i <= 2; i++) {
+      const points = Array.from({ length: 16 }, (_, j) => leaf(i / 2, j / 15));
+      line(points, `rgba(105,225,157,${opacity * .42})`, .7);
+    }
+    for (let i = 1; i < 10; i++) {
+      const v = i / 10;
+      line([leaf(-1, v), leaf(0, v * .75), leaf(1, v)],
+        `rgba(105,225,157,${opacity * .21})`, .6);
+    }
+  }
+}
+
+function buildPortrait() {
+  const sample = document.createElement("canvas");
+  sample.width = columns;
+  sample.height = rows;
+  const sampling = sample.getContext("2d");
+
+  // Crop around her face. These proportions match the photo you sent.
+  const w = photo.naturalWidth;
+  const h = photo.naturalHeight;
+  sampling.drawImage(photo, w * .318, 0, w * .498, h * .99,
+    0, 0, columns, rows);
+
+  const pixels = sampling.getImageData(0, 0, columns, rows).data;
+  pieces = [];
+
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < columns; col++) {
+      const index = row * columns + col;
+      const i = index * 4;
+      const tone = (.23 * pixels[i] + .65 * pixels[i + 1] + .12 * pixels[i + 2]) / 255;
+      const u = (col - (columns - 1) / 2) / (columns / 2);
+      const v = (row - (rows - 1) / 2) / (rows / 2);
+      const edge = 1 - ease(.62, 1.05, u * u + v * v);
+      const light = Math.max(0, Math.min(1, (tone - .08) / .77)) ** .87 * edge;
+      if (light < .055) continue;
+
+      const tier = Math.min(2, Math.floor(Math.hypot(u, v) * 3));
+      const ring = rings[tier];
+      const slot = Math.round((Math.atan2(v, u) - ring.phase) / tau * ring.count);
+      const position = (slot + ring.count) % ring.count;
+      const offset = rings.slice(0, tier).reduce((sum, r) => sum + r.count, 0);
+
+      pieces.push({
+        x: 300 + (col - (columns - 1) / 2) * 4.9,
+        y: 401 + (row - (rows - 1) / 2) * 6.05,
+        light,
+        letter: letters[col % letters.length],
+        petal: petals[offset + position],
+        u: noise(index + 9) * 2 - 1,
+        v: .12 + noise(index + 30) * .85,
+        delay: noise(index + 11)
+      });
+    }
+  }
+}
+
+function drawLetters(time, spin) {
+  const progress = ease(5, 10.8, time);
+  if (!progress) return;
+
+  ctx.font = "bold 7.1px monospace";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  for (const piece of pieces) {
+    const [originX, originY] = petalPoint(piece.petal, piece.u, piece.v, 1, spin);
+    const gather = ease(piece.delay * .18, .56 + piece.delay * .08, progress);
+    const settle = ease(.42 + piece.delay * .12, .88 + piece.delay * .12, progress);
+    const middleX = 300 + piece.u * 39;
+    const middleY = 348 + (piece.v - .5) * 64;
+    const x = mix(mix(originX, middleX, gather), piece.x, settle);
+    const y = mix(mix(originY, middleY, gather), piece.y, settle);
+    const white = Math.round(170 + 85 * piece.light);
+    const alpha = ease(5, 5.8, time) * mix(.43, .17 + .83 * piece.light, settle);
+
+    ctx.fillStyle = \`rgba(\${Math.round(mix(255, white, settle))},
+      \${Math.round(mix(148, white, settle))},
+      \${Math.round(mix(198, white, settle))},\${alpha})\`;
+    ctx.fillText(piece.letter, x, y);
+  }
+}
+
+function draw(time) {
+  ctx.setTransform(2, 0, 0, 2, 0, 0);
+  ctx.fillStyle = "#030304";
+  ctx.fillRect(0, 0, 600, 820);
+
+  const opened = ease(1, 4.85, time);
+  const opacity = ease(0, 1.25, time) * (1 - ease(5.2, 7.65, time));
+  const spin = Math.min(time, 5) * .12;
+
+  if (opacity > 0) {
+    const halo = ctx.createRadialGradient(300, 350, 8, 300, 350, 230);
+    halo.addColorStop(0, \`rgba(99,27,60,\${opacity * .3})\`);
+    halo.addColorStop(1, "transparent");
+    ctx.fillStyle = halo;
+    ctx.fillRect(0, 0, 600, 820);
+
+    drawStem(time, opacity);
+
+    const sorted = petals.slice().sort((a, b) =>
+      Math.sin(a.angle + spin) * a.length - Math.sin(b.angle + spin) * b.length
+    );
+    for (const petal of sorted) {
+      drawPetal(petal, opened, spin, opacity, ease(2.2, 4.8, time));
+    }
+  }
+
+  drawLetters(time, spin);
+
+  const caption = ease(10.3, 11.6, time);
+  if (caption > 0) {
+    ctx.font = "16px monospace";
+    ctx.textAlign = "center";
+    ctx.fillStyle = \`rgba(255,220,236,\${caption})\`;
+    ctx.fillText("I  L O V E  Y O U", 300, 703);
+  }
+}
+
+function animate(now) {
+  started ??= now;
+  const time = Math.min(12, (now - started) / 1000);
+  draw(time);
+  if (time < 12) frame = requestAnimationFrame(animate);
+  else replay.hidden = false;
+}
+
+function play() {
+  cancelAnimationFrame(frame);
+  started = undefined;
+  replay.hidden = true;
+  if (reducedMotion) {
+    draw(12);
+    replay.hidden = false;
+  } else {
+    frame = requestAnimationFrame(animate);
+  }
+}
+
+replay.addEventListener("click", play);
+photo.onload = () => {
+  buildPortrait();
+  status.hidden = true;
+  play();
+};
+photo.onerror = () => {
+  status.textContent = "Upload portrait.jpg next to index.html.";
+};
+photo.src = "./portrait.jpg";
+</script>
+</body>
+</html>
